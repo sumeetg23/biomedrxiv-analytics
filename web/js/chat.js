@@ -6,6 +6,20 @@
   const BYOK_PROVIDER_STORAGE = "biomedrxiv_byok_provider";
   const FREE_QUOTA_STORAGE = "biomedrxiv_free_quota_v1";
   let freeQuestionLimit = 3;
+  let activeReleaseTag = null;
+
+  async function loadReleaseTagOnce() {
+    if (activeReleaseTag !== null) return activeReleaseTag;
+    activeReleaseTag = "";
+    try {
+      const resp = await fetch("./data/releases.json", { cache: "no-cache" });
+      if (resp.ok) {
+        const data = await resp.json();
+        activeReleaseTag = (data && data.active_release_tag) || (data && data.releases && data.releases[0] && data.releases[0].tag) || "";
+      }
+    } catch {}
+    return activeReleaseTag;
+  }
 
   const MODEL_DISPLAY_MAP = {
     "gemini-4-hydrogen": "Gemini 4 Hydrogen",
@@ -342,39 +356,105 @@
 
   function renderSqlResultHtml(sqlResult) {
     if (!sqlResult || !sqlResult.sql) return "";
-    const { sql, columns, rows, totalRows, elapsedMs } = sqlResult;
-    let tableHtml = "";
-    if (Array.isArray(columns) && columns.length && Array.isArray(rows) && rows.length) {
-      const displayRows = rows.slice(0, 30);
-      const thead = `<tr>${columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
-      const tbody = displayRows
-        .map(
-          (r) =>
-            `<tr>${columns
-              .map((c) => {
-                const v = r[c];
-                const cls = typeof v === "number" ? ' class="num"' : "";
-                return `<td${cls}>${formatSqlCell(c, v)}</td>`;
-              })
-              .join("")}</tr>`
-        )
-        .join("");
-      tableHtml = `<div class="chat-sql-table-wrap"><table class="chat-sql-table"><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>`;
+    const { columns, rows } = sqlResult;
+    if (!Array.isArray(columns) || !columns.length || !Array.isArray(rows) || !rows.length) return "";
+    const displayRows = rows.slice(0, 30);
+    const thead = `<tr>${columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
+    const tbody = displayRows
+      .map(
+        (r) =>
+          `<tr>${columns
+            .map((c) => {
+              const v = r[c];
+              const cls = typeof v === "number" ? ' class="num"' : "";
+              return `<td${cls}>${formatSqlCell(c, v)}</td>`;
+            })
+            .join("")}</tr>`
+      )
+      .join("");
+    return `<div class="chat-sql-table-wrap"><table class="chat-sql-table"><thead>${thead}</thead><tbody>${tbody}</tbody></table></div>`;
+  }
+
+  function renderAuditTrailHtml(auditInfo, sources, sqlResult) {
+    if (!auditInfo) return "";
+    const modelLabel = formatModelName(auditInfo.model, auditInfo.provider);
+    const rawModel = auditInfo.model ? ` (${auditInfo.model})` : "";
+    const gateway = auditInfo.gateway || "Cloudflare Worker Gateway";
+    const totalMs = typeof auditInfo.totalLatencyMs === "number" ? `${auditInfo.totalLatencyMs}ms` : "—";
+    const tierLabel =
+      auditInfo.tier === "duckdb_wasm_sql"
+        ? "Deep Search · DuckDB-Wasm SQL (454,051 rows)"
+        : auditInfo.tier === "vectorize_rag"
+        ? `Semantic Search · Cloudflare Vectorize RAG (top-${(sources && sources.length) || 0})`
+        : "Active Dashboard Slice JSON";
+
+    const snapshotParts = [];
+    if (auditInfo.releaseTag) snapshotParts.push(`Release ${auditInfo.releaseTag}`);
+    if (auditInfo.snapshotVersion) snapshotParts.push(`Snapshot ${auditInfo.snapshotVersion}`);
+    if (auditInfo.snapshotTimestamp) {
+      snapshotParts.push(`Built ${String(auditInfo.snapshotTimestamp).slice(0, 19).replace("T", " ")} UTC`);
     }
-    const rowLabel =
-      totalRows > 30
-        ? `${totalRows.toLocaleString()} rows (showing 30)`
-        : `${totalRows.toLocaleString()} row${totalRows === 1 ? "" : "s"}`;
+    const snapshotLine = snapshotParts.join(" · ") || "Local dataset snapshot";
+
+    const latencyParts = [`Total: ${totalMs}`];
+    if (typeof auditInfo.serverLatencyMs === "number") latencyParts.push(`Gateway: ${auditInfo.serverLatencyMs}ms`);
+    if (sqlResult && typeof sqlResult.elapsedMs === "number") latencyParts.push(`DuckDB-Wasm: ${sqlResult.elapsedMs}ms`);
+
+    const routeBits = [`${modelLabel}${rawModel} via ${gateway}`];
+    if (auditInfo.byok) routeBits.push("Own API Key");
+    else if (auditInfo.fallbackUsed) routeBits.push("Automatic Fallback");
+
+    const guardBits = ["Prompt-injection check ✓"];
+    if (sqlResult && sqlResult.sql) guardBits.push("Read-only SQL allow-list ✓ (LIMIT ≤ 100)");
+
+    let extraBlock = "";
+    if (sqlResult && sqlResult.sql) {
+      const rowLabel = `${sqlResult.totalRows.toLocaleString()} row${sqlResult.totalRows === 1 ? "" : "s"}`;
+      extraBlock +=
+        `<div class="chat-audit-key" style="margin-top:0.2rem;">Executed DuckDB-Wasm SQL (${esc(rowLabel)}):</div>` +
+        `<pre class="chat-sql-code">${esc(sqlResult.sql)}</pre>`;
+    }
+    if (Array.isArray(sources) && sources.length) {
+      const tagHtml = sources
+        .map((s) => {
+          const idLabel = s.trial_id || s.doi || s.id;
+          const scoreTxt = typeof s.score === "number" ? ` (${s.score.toFixed(2)})` : "";
+          const href =
+            s.trial_id && /^NCT\d+$/i.test(s.trial_id)
+              ? `https://clinicaltrials.gov/study/${s.trial_id}`
+              : s.doi_link || (s.doi ? `https://doi.org/${s.doi}` : "");
+          return href
+            ? `<a class="chat-audit-tag" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(idLabel)}${esc(scoreTxt)}</a>`
+            : `<span class="chat-audit-tag">${esc(idLabel)}${esc(scoreTxt)}</span>`;
+        })
+        .join("");
+      extraBlock +=
+        `<div class="chat-audit-key" style="margin-top:0.2rem;">Vectorize Top-${sources.length} Retrieved IDs (cosine score):</div>` +
+        `<div class="chat-audit-tags">${tagHtml}</div>`;
+    }
+
     return (
-      tableHtml +
-      `<details class="chat-sql-details">` +
-      `<summary>View DuckDB-Wasm SQL (${esc(rowLabel)} &middot; ${esc(elapsedMs)}ms across 454K rows)</summary>` +
-      `<pre class="chat-sql-code">${esc(sql)}</pre>` +
+      `<details class="chat-audit-log">` +
+      `<summary>` +
+      `<span class="chat-audit-pill">Execution &amp; Audit Log</span>` +
+      `<span>Model: ${esc(modelLabel)} via ${esc(gateway)} &middot; Latency: ${esc(totalMs)}</span>` +
+      `</summary>` +
+      `<div class="chat-audit-body">` +
+      `<div class="chat-audit-grid">` +
+      `<span class="chat-audit-key">Model &amp; Route:</span><span class="chat-audit-val">${esc(routeBits.join(" · "))}</span>` +
+      `<span class="chat-audit-key">Execution Tier:</span><span class="chat-audit-val">${esc(tierLabel)}</span>` +
+      `<span class="chat-audit-key">Latency:</span><span class="chat-audit-val">${esc(latencyParts.join(" · "))}</span>` +
+      `<span class="chat-audit-key">Data Snapshot:</span><span class="chat-audit-val">${esc(snapshotLine)}</span>` +
+      `<span class="chat-audit-key">Active Scope:</span><span class="chat-audit-val">${esc(auditInfo.scopeLabel || "All Preprints")}</span>` +
+      `<span class="chat-audit-key">Guardrails:</span><span class="chat-audit-val">${esc(guardBits.join(" · "))}</span>` +
+      `</div>` +
+      extraBlock +
+      `</div>` +
       `</details>`
     );
   }
 
-  function appendMessage(role, meta, text, sources, sqlResult) {
+  function appendMessage(role, meta, text, sources, sqlResult, auditInfo) {
     const log = document.getElementById("chat-drawer-log");
     const stage = document.getElementById("chat-messages-stage");
     const welcome = document.getElementById("chat-welcome");
@@ -386,7 +466,8 @@
       `<div class="chat-msg-meta">${esc(meta)}</div>` +
       `<div class="chat-msg-body">${role === "user" ? esc(text) : renderMarkdownLite(text)}</div>` +
       (role === "bot" ? renderSqlResultHtml(sqlResult) : "") +
-      (role === "bot" ? renderSourcesHtml(sources) : "");
+      (role === "bot" ? renderSourcesHtml(sources) : "") +
+      (role === "bot" ? renderAuditTrailHtml(auditInfo, sources, sqlResult) : "");
     log.appendChild(div);
     if (stage) stage.scrollTop = stage.scrollHeight;
   }
@@ -477,8 +558,11 @@
       answer: sumData.answer,
       provider: sumData.provider,
       model: sumData.model,
+      fallbackUsed: Boolean(sumData.fallback_used),
       freeQuota: sumData.free_quota || null,
       byok: Boolean(sumData.byok),
+      serverAudit: sumData.audit || null,
+      planAudit: plan.audit || null,
       sqlResult,
     };
   }
@@ -535,6 +619,15 @@
     btn.textContent = "…";
 
     const provider = byok ? byok.provider : getSelectedProvider();
+    const reqT0 = performance.now();
+    const releaseTag = await loadReleaseTagOnce();
+    const baseSnapshotAudit = {
+      releaseTag,
+      snapshotVersion: ctx.dataset_snapshot || null,
+      snapshotTimestamp: ctx.dataset_generated_at_utc || null,
+      scopeLabel: (ctx.scope && ctx.scope.label) || "All Preprints",
+    };
+
     try {
       // Tier 2: Browser DuckDB-Wasm Deep Search over all 454,051 rows
       if (isSqlEnabledForProvider(provider)) {
@@ -546,14 +639,29 @@
           }
           if (sqlOut) {
             recordSuccessfulAnswerQuota(sqlOut.freeQuota, sqlOut.byok);
+            const totalLatencyMs = Math.round(performance.now() - reqT0);
             const label = formatModelName(sqlOut.model, sqlOut.provider);
             const keyTag = sqlOut.byok ? " • Own Key" : "";
+            const serverMs =
+              ((sqlOut.planAudit && sqlOut.planAudit.server_latency_ms) || 0) +
+              ((sqlOut.serverAudit && sqlOut.serverAudit.server_latency_ms) || 0);
             appendMessage(
               "bot",
               `${label} • Deep Search • ${sqlOut.sqlResult.elapsedMs}ms${keyTag}`,
               sqlOut.answer,
               null,
-              sqlOut.sqlResult
+              sqlOut.sqlResult,
+              {
+                ...baseSnapshotAudit,
+                gateway: (sqlOut.serverAudit && sqlOut.serverAudit.gateway) || "Cloudflare Worker Gateway",
+                tier: "duckdb_wasm_sql",
+                provider: sqlOut.provider,
+                model: sqlOut.model,
+                fallbackUsed: Boolean(sqlOut.fallbackUsed),
+                byok: Boolean(sqlOut.byok),
+                totalLatencyMs,
+                serverLatencyMs: serverMs || null,
+              }
             );
             if (typeof window.trackDashboardEvent === "function") {
               window.trackDashboardEvent("ai_query", {
@@ -588,6 +696,7 @@
         return;
       }
       recordSuccessfulAnswerQuota(data.free_quota, data.byok);
+      const totalLatencyMs = Math.round(performance.now() - reqT0);
       const modelLabel = formatModelName(data.model, data.provider);
       const ragTag = data.rag_used ? " • Papers" : "";
       const keyTag = data.byok ? " • Own Key" : "";
@@ -595,7 +704,19 @@
         "bot",
         `${modelLabel}${ragTag}${keyTag}`,
         data.answer,
-        data.sources
+        data.sources,
+        null,
+        {
+          ...baseSnapshotAudit,
+          gateway: (data.audit && data.audit.gateway) || "Cloudflare Worker Gateway",
+          tier: data.rag_used ? "vectorize_rag" : "dashboard_slice_json",
+          provider: data.provider,
+          model: data.model,
+          fallbackUsed: Boolean(data.fallback_used),
+          byok: Boolean(data.byok),
+          totalLatencyMs,
+          serverLatencyMs: data.audit && typeof data.audit.server_latency_ms === "number" ? data.audit.server_latency_ms : null,
+        }
       );
       if (typeof window.trackDashboardEvent === "function") {
         window.trackDashboardEvent("ai_query", {

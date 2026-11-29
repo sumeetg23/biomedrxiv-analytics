@@ -89,6 +89,12 @@ jobs:
         run: |
           .venv/bin/python scripts/upload_vectorize.py --embed-only
 
+      - name: Run fail-closed Pydantic Data Contract & Golden-Set Agent Evals on candidate outputs
+        env:
+          REQUIRE_PARQUET_CONTRACT: "1"
+        run: |
+          .venv/bin/pytest -v tests/test_data_contract.py tests/test_agent_evals.py
+
       - name: Stage & publish candidate Prerelease on GitHub Releases (zero .git bloat)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -23,10 +23,11 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt
 
-      - name: Run pytest suite
+      - name: Run full pytest suite (unit + Pydantic data contract + agent security evals)
         run: .venv/bin/pytest -v
 
-      - name: Validate committed web/data/dashboard_data.json contract
+      - name: Validate committed web/data/dashboard_data.json & releases.json contract
         run: |
+          .venv/bin/pytest -v tests/test_data_contract.py tests/test_agent_evals.py
           .venv/bin/python scripts/run_quality_gates.py \
             --candidate-json web/data/dashboard_data.json

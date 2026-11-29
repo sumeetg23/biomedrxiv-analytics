@@ -1048,6 +1048,95 @@ a:hover {
   background: var(--surface-alt);
 }
 
+/* Execution & Citation Audit Trail */
+.chat-audit-log {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.chat-audit-log summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  user-select: none;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.chat-audit-log summary:hover {
+  color: var(--text);
+}
+
+.chat-audit-pill {
+  display: inline-block;
+  padding: 0.08rem 0.38rem;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.chat-audit-body {
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.chat-audit-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.24rem 0.65rem;
+  font-size: 0.72rem;
+}
+
+.chat-audit-key {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.chat-audit-val {
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+.chat-audit-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin-top: 0.12rem;
+}
+
+.chat-audit-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  padding: 0.08rem 0.35rem;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--medrxiv);
+  text-decoration: none;
+}
+
+.chat-audit-tag:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .chat-shell.mode-page .chat-sql-table-wrap {
   max-height: 360px;
 }

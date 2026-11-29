@@ -1786,6 +1786,8 @@ window.getDashboardChatContext = function () {
       label: `${filterScopeLabel()} • ${currentServer === "all" ? "All Servers" : currentServer}`,
     },
     dataset_snapshot: (DATA.dataset_provenance || {}).version_id || "local",
+    dataset_generated_at_utc: DATA.generated_at_utc || null,
+    dataset_date_max: ((DATA.kpis || {}).all || {}).date_max || null,
     kpis: agg.kpi,
     top_categories: topCategories,
     top_publishers: topPublishers,
