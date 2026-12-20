@@ -1,7 +1,26 @@
 {
   "schema_version": "1.0",
-  "active_release_tag": "data-v2026.11",
+  "active_release_tag": "data-v2026.12",
   "releases": [
+    {
+      "tag": "data-v2026.12",
+      "recorded_at_utc": "2026-12-20T19:43:33Z",
+      "snapshot_version_id": "v20261220_193404_748054f9",
+      "unique_dois": 460578,
+      "total_version_rows": 0,
+      "date_min": "2013-11-07",
+      "date_max": "2026-12-20",
+      "overall_pub_rate_pct": 48.27,
+      "clinical_trial_links": 0,
+      "parquet_total_mib": 21.99,
+      "gates_passed": true,
+      "sha256": {
+        "preprints.parquet": "edd335425d0abf01a21d8844e14cb46f0095d07eee30a43b0aa7a9c81b267ae7",
+        "clinical_trials.parquet": "bda6462eb2e237f1ec6a9c751cb971639d37c751499bc3c8eb2b8b2846998004",
+        "downstream_clinical.parquet": "3dcea6f106ef9d0b0157b91df866c53aceb50d64a665806f200a987e826c7582",
+        "manifest.json": "b83cc160fab54b668ca657a43540c9ac50e79703b2627a07b76e53726e5f6589"
+      }
+    },
     {
       "tag": "data-v2026.11",
       "recorded_at_utc": "2026-11-27T21:28:16Z",
