@@ -167,3 +167,10 @@ def test_linker_enrichment_icite_and_payload(tmp_path: Path) -> None:
     assert payload["by_year"]["2020"]["medrxiv"]["kpi"]["trial_linked_dois"] == 1
     assert payload["by_year"]["2020"]["medrxiv"]["phases"]["Phase 3"] == 1
     assert payload["downstream_icite"]["cited_by_clinical_trials_count"] == 1
+
+    # Verify downstream_clinical_impact.parquet is materialized automatically from SQLite cache
+    ds_parquet = paths.processed_dir / "downstream_clinical_impact.parquet"
+    assert ds_parquet.is_file()
+    ds_df = pd.read_parquet(ds_parquet)
+    assert len(ds_df) == 1
+    assert int(ds_df.iloc[0]["cited_by_clin_count"]) == 2

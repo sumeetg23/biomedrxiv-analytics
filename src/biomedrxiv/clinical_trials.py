@@ -651,6 +651,25 @@ def build_clinical_trials_payload(paths: ProjectPaths) -> dict[str, Any] | None:
     enriched_out = paths.processed_dir / "clinical_trials_enriched.parquet"
     links.to_parquet(enriched_out, index=False, compression="zstd")
 
+    # Materialize downstream NIH iCite impact Parquet from SQLite cache so clean CI runners
+    # always populate `web/data/parquet/downstream_clinical.parquet` and RAG Tier B.
+    if downstream_map:
+        ds_out = paths.processed_dir / "downstream_clinical_impact.parquet"
+        pd.DataFrame(
+            [
+                {
+                    "published_doi": r.published_doi,
+                    "pmid": r.pmid,
+                    "is_clinical": bool(r.is_clinical),
+                    "apt": r.apt,
+                    "cited_by_clin_count": int(r.cited_by_clin_count),
+                    "citation_count": int(r.citation_count),
+                    "relative_citation_ratio": r.relative_citation_ratio,
+                }
+                for r in downstream_map.values()
+            ]
+        ).to_parquet(ds_out, index=False, compression="zstd")
+
     # Build year-partitioned additive cubes matching Milestone 1's architecture
     years = sorted(int(y) for y in links["year"].dropna().unique().tolist())
     by_year: dict[str, dict[str, Any]] = {}
